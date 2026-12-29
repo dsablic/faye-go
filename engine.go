@@ -1,8 +1,9 @@
 package faye
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
-	"math"
 	"sync/atomic"
 	"time"
 
@@ -19,25 +20,35 @@ type Counters struct {
 	SubscriberByPattern uint
 }
 
+const (
+	clientIDPrefix      = "client-"
+	clientIDRandomBytes = 16
+	publicPublisherID   = clientIDPrefix + "0"
+)
+
+func newClientID() string {
+	random := make([]byte, clientIDRandomBytes)
+	rand.Read(random)
+	return clientIDPrefix + hex.EncodeToString(random)
+}
+
 type Engine struct {
-	statistics      chan Counters
-	clients         *memory.ClientRegister
-	logger          utils.Logger
-	published       uint64
-	reapInterval    time.Duration
-	ticker          *time.Ticker
-	currentClientID uint32
+	statistics   chan Counters
+	clients      *memory.ClientRegister
+	logger       utils.Logger
+	published    uint64
+	reapInterval time.Duration
+	ticker       *time.Ticker
 }
 
 func NewEngine(logger utils.Logger, reapInterval time.Duration, statistics chan Counters) *Engine {
 	engine := &Engine{
-		statistics:      statistics,
-		clients:         memory.NewClientRegister(),
-		logger:          logger,
-		published:       0,
-		reapInterval:    reapInterval,
-		ticker:          time.NewTicker(reapInterval),
-		currentClientID: 0,
+		statistics:   statistics,
+		clients:      memory.NewClientRegister(),
+		logger:       logger,
+		published:    0,
+		reapInterval: reapInterval,
+		ticker:       time.NewTicker(reapInterval),
 	}
 	go engine.reap()
 	return engine
@@ -47,15 +58,12 @@ func (m *Engine) SetMaxClients(max int) {
 	m.clients.SetMaxClients(max)
 }
 
-func (m *Engine) GetClient(clientId uint32) *protocol.Client {
+func (m *Engine) GetClient(clientId string) *protocol.Client {
 	return m.clients.GetClient(clientId)
 }
 
 func (m *Engine) NewClient(conn protocol.Connection) (*protocol.Client, error) {
-	atomic.CompareAndSwapUint32(&m.currentClientID, math.MaxUint32, 0)
-	newClient := protocol.NewClient(
-		atomic.AddUint32(&m.currentClientID, 1),
-		m.logger)
+	newClient := protocol.NewClient(newClientID(), m.logger)
 	if err := m.clients.AddClient(newClient); err != nil {
 		return nil, fmt.Errorf("failed to add client: %w", err)
 	}
@@ -103,7 +111,7 @@ func (m *Engine) SubscribeClient(request *protocol.Message, client *protocol.Cli
 	patterns := []string{}
 	for _, s := range subs {
 		if !protocol.NewChannel(s).IsService() {
-			m.logger.Debugf("SUBSCRIBE %d subscription: %v", client.Id(), s)
+			m.logger.Debugf("SUBSCRIBE %s subscription: %v", client.Id(), s)
 			patterns = append(patterns, s)
 		}
 	}
@@ -117,7 +125,7 @@ func (m *Engine) UnsubscribeClient(request *protocol.Message, client *protocol.C
 	patterns := []string{}
 	for _, s := range subs {
 		if !protocol.NewChannel(s).IsService() {
-			m.logger.Debugf("UNSUBSCRIBE %d subscription: %v", client.Id(), s)
+			m.logger.Debugf("UNSUBSCRIBE %s subscription: %v", client.Id(), s)
 			patterns = append(patterns, s)
 		}
 	}
@@ -129,7 +137,7 @@ func (m *Engine) UnsubscribeClient(request *protocol.Message, client *protocol.C
 func (m *Engine) Disconnect(request *protocol.Message, client *protocol.Client, conn protocol.Connection) {
 	response := m.responseFromRequest(request)
 	response["successful"] = true
-	m.logger.Debugf("Client %d disconnected", client.Id())
+	m.logger.Debugf("Client %s disconnected", client.Id())
 	conn.Send([]protocol.Message{response})
 }
 
@@ -148,14 +156,14 @@ func (m *Engine) Publish(request *protocol.Message, conn protocol.Connection) {
 	msg := protocol.Message{}
 	msg["channel"] = channel.Name()
 	msg["data"] = data
-	msg.SetClientId(request.ClientId())
-	m.logger.Debugf("PUBLISH from %d on %s", request.ClientId(), channel)
+	msg.SetClientId(publicPublisherID)
+	m.logger.Debugf("PUBLISH from %s on %s", request.ClientId(), channel)
 	m.clients.Publish(msg)
 	atomic.AddUint64(&m.published, 1)
 }
 
-func (m *Engine) Handshake(request *protocol.Message, conn protocol.Connection) uint32 {
-	var newClientId uint32
+func (m *Engine) Handshake(request *protocol.Message, conn protocol.Connection) string {
+	var newClientId string
 
 	version, _ := (*request)["version"].(string)
 

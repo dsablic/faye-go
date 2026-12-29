@@ -40,39 +40,29 @@ func TestMessageClientId(t *testing.T) {
 	tests := []struct {
 		name     string
 		message  Message
-		expected uint32
+		expected string
 	}{
 		{
 			name:     "valid client id",
 			message:  Message{"clientId": "client-123"},
-			expected: 123,
+			expected: "client-123",
 		},
 		{
 			name:     "no client id",
 			message:  Message{},
-			expected: 0,
-		},
-		{
-			name:     "invalid format",
-			message:  Message{"clientId": "invalid"},
-			expected: 0,
+			expected: "",
 		},
 		{
 			name:     "wrong type",
 			message:  Message{"clientId": 123},
-			expected: 0,
-		},
-		{
-			name:     "large client id within int32",
-			message:  Message{"clientId": "client-2147483647"},
-			expected: 2147483647,
+			expected: "",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := tt.message.ClientId(); got != tt.expected {
-				t.Errorf("Message.ClientId() = %d, want %d", got, tt.expected)
+				t.Errorf("Message.ClientId() = %q, want %q", got, tt.expected)
 			}
 		})
 	}
@@ -112,10 +102,10 @@ func TestMessageJsonp(t *testing.T) {
 
 func TestMessageSetClientId(t *testing.T) {
 	m := Message{}
-	m.SetClientId(42)
+	m.SetClientId("client-42")
 
 	if got, ok := m["clientId"].(string); !ok || got != "client-42" {
-		t.Errorf("SetClientId(42) = %v, want \"client-42\"", m["clientId"])
+		t.Errorf("SetClientId(\"client-42\") = %v, want \"client-42\"", m["clientId"])
 	}
 }
 

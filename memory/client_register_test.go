@@ -57,7 +57,7 @@ func TestStalledSendDoesNotFreezeRegister(t *testing.T) {
 	conn := newStalledConnection()
 	defer close(conn.release)
 
-	stalled := protocol.NewClient(1, discardLogger{})
+	stalled := protocol.NewClient("client-1", discardLogger{})
 	stalled.SetConnection(conn)
 	if err := register.AddClient(stalled); err != nil {
 		t.Fatalf("AddClient: %v", err)
@@ -68,34 +68,34 @@ func TestStalledSendDoesNotFreezeRegister(t *testing.T) {
 
 	completesWithin(t, "Reap", time.Second, func() { register.Reap() })
 	completesWithin(t, "AddClient", time.Second, func() {
-		if err := register.AddClient(protocol.NewClient(2, discardLogger{})); err != nil {
+		if err := register.AddClient(protocol.NewClient("client-2", discardLogger{})); err != nil {
 			t.Errorf("AddClient: %v", err)
 		}
 	})
-	completesWithin(t, "GetClient", time.Second, func() { register.GetClient(2) })
+	completesWithin(t, "GetClient", time.Second, func() { register.GetClient("client-2") })
 }
 
 func TestReapKeepsReplacementClient(t *testing.T) {
 	register := NewClientRegister()
 
-	original := protocol.NewClient(1, discardLogger{})
+	original := protocol.NewClient("client-1", discardLogger{})
 	if err := register.AddClient(original); err != nil {
 		t.Fatalf("AddClient: %v", err)
 	}
 	register.Reap()
 
-	if got := register.GetClient(1); got != nil {
+	if got := register.GetClient("client-1"); got != nil {
 		t.Fatalf("disconnected client was not reaped")
 	}
 
-	replacement := protocol.NewClient(1, discardLogger{})
+	replacement := protocol.NewClient("client-1", discardLogger{})
 	replacement.SetConnection(newStalledConnection())
 	if err := register.AddClient(replacement); err != nil {
 		t.Fatalf("AddClient: %v", err)
 	}
 	register.Reap()
 
-	if got := register.GetClient(1); got != replacement {
+	if got := register.GetClient("client-1"); got != replacement {
 		t.Fatalf("connected client was reaped")
 	}
 }

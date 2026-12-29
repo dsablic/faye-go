@@ -2,10 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 )
 
 const BayeuxVersion = "1.0"
@@ -27,16 +24,9 @@ func (m Message) Channel() Channel {
 	return Channel{}
 }
 
-func (m Message) ClientId() uint32 {
-	if clientId, ok := m["clientId"].(string); ok {
-		idStr := strings.TrimPrefix(clientId, "client-")
-		id, err := strconv.ParseInt(idStr, 10, 32)
-		if err != nil {
-			return 0
-		}
-		return uint32(id)
-	}
-	return 0
+func (m Message) ClientId() string {
+	clientId, _ := m["clientId"].(string)
+	return clientId
 }
 
 func (m Message) Jsonp() string {
@@ -46,8 +36,8 @@ func (m Message) Jsonp() string {
 	return ""
 }
 
-func (m Message) SetClientId(clientId uint32) {
-	m["clientId"] = fmt.Sprintf("client-%d", clientId)
+func (m Message) SetClientId(clientId string) {
+	m["clientId"] = clientId
 }
 
 func (m Message) Update(update Message) {

@@ -20,14 +20,14 @@ type ClientRegisterCounters struct {
 
 type ClientRegister struct {
 	mutex         sync.RWMutex
-	clients       map[uint32]*protocol.Client
+	clients       map[string]*protocol.Client
 	subscriptions *SubscriptionRegister
 	maxClients    int
 }
 
 func NewClientRegister() *ClientRegister {
 	return &ClientRegister{
-		clients:       make(map[uint32]*protocol.Client),
+		clients:       make(map[string]*protocol.Client),
 		subscriptions: NewSubscriptionRegister(),
 		maxClients:    0,
 	}
@@ -54,7 +54,7 @@ func (cr *ClientRegister) AddClient(client *protocol.Client) error {
 	return nil
 }
 
-func (cr *ClientRegister) GetClient(clientId uint32) *protocol.Client {
+func (cr *ClientRegister) GetClient(clientId string) *protocol.Client {
 	cr.mutex.RLock()
 	defer cr.mutex.RUnlock()
 	client, ok := cr.clients[clientId]

@@ -17,7 +17,7 @@ type ClientCounters struct {
 type stringMap map[string]struct{}
 
 type Client struct {
-	clientId      uint32
+	clientId      string
 	connection    Connection
 	responseMsg   Message
 	mutex         sync.RWMutex
@@ -27,7 +27,7 @@ type Client struct {
 	subscriptions stringMap
 }
 
-func NewClient(clientId uint32, logger utils.Logger) *Client {
+func NewClient(clientId string, logger utils.Logger) *Client {
 	return &Client{
 		clientId:      clientId,
 		created:       time.Now(),
@@ -37,7 +37,7 @@ func NewClient(clientId uint32, logger utils.Logger) *Client {
 	}
 }
 
-func (c *Client) Id() uint32 {
+func (c *Client) Id() string {
 	return c.clientId
 }
 
@@ -52,10 +52,10 @@ func (c *Client) Connect(timeout int, interval int, responseMsg Message, connect
 			time.Sleep(time.Duration(timeout) * time.Millisecond)
 			if c.isConnected() {
 				if err := conn.Send([]Message{msg}); err != nil {
-					logger.Debugf("Failed to send connect response to %d: %v", clientId, err)
+					logger.Debugf("Failed to send connect response to %s: %v", clientId, err)
 				}
 			} else {
-				logger.Debugf("No longer connected %d", clientId)
+				logger.Debugf("No longer connected %s", clientId)
 			}
 		}(connection, responseMsg)
 	}
@@ -94,7 +94,7 @@ func (c *Client) Send(msg Message, jsonp string) bool {
 	c.mutex.RUnlock()
 
 	if connection == nil || !connection.IsConnected() {
-		c.logger.Debugf("Not connected for %d", c.clientId)
+		c.logger.Debugf("Not connected for %s", c.clientId)
 		atomic.AddUint64(&c.counters.Failed, 1)
 		return false
 	}
@@ -103,7 +103,7 @@ func (c *Client) Send(msg Message, jsonp string) bool {
 	if connection.IsSingleShot() {
 		msgs = append(msgs, responseMsg)
 	}
-	c.logger.Debugf("Sending %d msgs to %d on %s", len(msgs), c.clientId, reflect.TypeOf(connection))
+	c.logger.Debugf("Sending %d msgs to %s on %s", len(msgs), c.clientId, reflect.TypeOf(connection))
 
 	var err error
 	if jsonp != "" {
@@ -113,7 +113,7 @@ func (c *Client) Send(msg Message, jsonp string) bool {
 	}
 
 	if err != nil {
-		c.logger.Debugf("Was unable to send %d messages to %d: %v", len(msgs), c.clientId, err)
+		c.logger.Debugf("Was unable to send %d messages to %s: %v", len(msgs), c.clientId, err)
 		connection.Close()
 		atomic.AddUint64(&c.counters.Failed, 1)
 		return false
