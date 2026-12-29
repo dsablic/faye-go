@@ -2,13 +2,17 @@ package faye
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 
 	"github.com/dsablic/faye-go/protocol"
 	"github.com/dsablic/faye-go/utils"
 )
+
+var errNullMessage = errors.New("message is null")
 
 type Validator interface {
 	SubscribeValid(*protocol.Message) bool
@@ -30,6 +34,12 @@ func NewServer(logger utils.Logger, engine *Engine, validator Validator) *Server
 }
 
 func (s *Server) HandleRequest(msges interface{}, conn protocol.Connection, r *http.Request) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			s.logger.Errorf("Panic while handling a request: %v\n%s", failure, debug.Stack())
+			s.respondWithError(conn, "Internal error")
+		}
+	}()
 	if err := s.handleRequestInternal(msges, conn, r); err != nil {
 		s.logger.Debugf("Invalid message %v: %v", msges, err)
 		s.respondWithError(conn, "Invalid message")
@@ -63,6 +73,9 @@ func (s *Server) handleRequestInternal(msges interface{}, conn protocol.Connecti
 			default:
 				return fmt.Errorf("unexpected nested message type: %T", nested)
 			}
+			if m == nil {
+				return errNullMessage
+			}
 		}
 		s.handleMessage(&m, conn, r)
 		return nil
@@ -77,6 +90,9 @@ func (s *Server) handleRequestInternal(msges interface{}, conn protocol.Connecti
 			msgList = append(msgList, single)
 		}
 		for _, msg := range msgList {
+			if msg == nil {
+				return errNullMessage
+			}
 			msg["jsonp"] = v.Get("jsonp")
 			var m protocol.Message = msg
 			s.handleMessage(&m, conn, r)

@@ -25,6 +25,9 @@ type WebSocketConnection struct {
 	mutex  sync.RWMutex
 }
 
+// MaxMessageSize is the largest request body or WebSocket message accepted, in bytes.
+const MaxMessageSize = 1 << 20
+
 var writeTimeout = 10 * time.Second
 
 func (wc *WebSocketConnection) writeJSON(v interface{}) error {
@@ -69,6 +72,7 @@ func (wc *WebSocketConnection) IsSingleShot() bool {
 
 func WebsocketServer(m Server) func(*websocket.Conn) {
 	return func(ws *websocket.Conn) {
+		ws.SetReadLimit(MaxMessageSize)
 		var data interface{}
 		wsConn := WebSocketConnection{ws: ws, failed: atomic.NewBool(false)}
 		for {
